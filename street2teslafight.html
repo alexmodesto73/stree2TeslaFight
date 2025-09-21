@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Stree2TeslaFight</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a202c;
+            color: white;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            touch-action: manipulation;
+        }
+        canvas {
+            background: #000;
+            border-radius: 0.5rem;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            border: 4px solid #4a5568;
+            width: 100%;
+            height: auto;
+        }
+        .game-container {
+            width: 100%;
+            max-width: 900px;
+        }
+        .health-bar-container {
+            background-color: #4a5568;
+            border: 2px solid #718096;
+            padding: 4px;
+            border-radius: 0.5rem;
+        }
+        #truckHealth {
+            background: linear-gradient(90deg, #f56565, #c53030);
+            transition: width 0.2s ease-out;
+        }
+        .text-shadow {
+            text-shadow: 2px 2px #000;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 10;
+        }
+        .overlay-content {
+            background-color: #2d3748;
+            padding: 2rem;
+            border-radius: 1rem;
+            border: 4px solid #4a5568;
+            text-align: center;
+            max-width: 90%;
+        }
+        .overlay-content a {
+            color: #f6e05e;
+            text-decoration: underline;
+        }
+        .hidden {
+            display: none;
+        }
+        .combo-counter {
+            position: absolute;
+            top: 100px;
+            left: 20px;
+            font-size: 2.5rem;
+            color: #f6e05e;
+            text-shadow: 3px 3px #000;
+            opacity: 0;
+            transition: opacity 0.2s, transform 0.2s;
+            transform: scale(0.8);
+        }
+        .combo-counter.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .mobile-controls button {
+            user-select: none;
+            -webkit-user-select: none;
+            width: 80px;
+            height: 80px;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 flex items-center justify-center h-screen">
+
+    <div class="game-container p-4">
+        <h1 class="text-3xl text-center mb-4 text-shadow text-yellow-400">STREE2TESLAFIGHT</h1>
+
+        <!-- UI Elements -->
+        <div class="flex justify-between items-center mb-4 px-2">
+            <div id="timer" class="text-4xl text-shadow text-white">35</div>
+            <div class="w-2/3">
+                <div class="text-center text-red-500 text-shadow mb-1">CYBERTRUCK</div>
+                <div class="health-bar-container">
+                    <div id="truckHealth" class="h-6 rounded" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Canvas -->
+        <div class="relative">
+             <canvas id="gameCanvas" width="800" height="450"></canvas>
+             <div id="comboCounter" class="combo-counter"></div>
+             <!-- Game Over / Start Screen Overlay -->
+             <div id="startScreen" class="overlay">
+                <div class="overlay-content">
+                    <h2 id="overlayTitle" class="text-4xl text-yellow-400 mb-4">DESTROY IT!</h2>
+                    <div id="overlayMessageContainer">
+                        <p class="mb-6">'A'/'D': Move, 'W': Jump<br/>'J': Punch, 'K': Kick</p>
+                    </div>
+                    <button id="startButton" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg text-2xl">START</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- On-screen controls for mobile -->
+        <div class="mt-4 flex justify-between items-center md:hidden mobile-controls">
+            <div class="flex gap-2">
+                <button id="leftButton" class="bg-gray-600 rounded-full text-white text-2xl font-bold active:bg-gray-700">◀</button>
+                <button id="rightButton" class="bg-gray-600 rounded-full text-white text-2xl font-bold active:bg-gray-700">▶</button>
+            </div>
+            <div class="flex gap-2">
+                 <button id="jumpButton" class="bg-yellow-500 rounded-full text-white text-xl font-bold active:bg-yellow-600">JUMP</button>
+                <button id="punchButton" class="bg-blue-600 rounded-full text-white text-xl font-bold active:bg-blue-700">PUNCH</button>
+                <button id="kickButton" class="bg-green-600 rounded-full text-white text-xl font-bold active:bg-green-700">KICK</button>
+            </div>
+        </div>
+        <div class="text-center mt-2 text-gray-400 text-xs hidden md:block">Use A/D to Move, W to Jump, 'J' for Punch, 'K' for Kick</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const truckHealthElement = document.getElementById('truckHealth');
+        const timerElement = document.getElementById('timer');
+        const startScreen = document.getElementById('startScreen');
+        const startButton = document.getElementById('startButton');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayMessageContainer = document.getElementById('overlayMessageContainer');
+        const comboCounterElement = document.getElementById('comboCounter');
+
+        const punchButton = document.getElementById('punchButton');
+        const kickButton = document.getElementById('kickButton');
+        const jumpButton = document.getElementById('jumpButton');
+        const leftButton = document.getElementById('leftButton');
+        const rightButton = document.getElementById('rightButton');
+
+        let gameState = 'start';
+        let timer = 35;
+        let timerInterval;
+        let particles = [];
+        let damageNumbers = [];
+        let flyingParts = [];
+        let screenShakeTime = 0;
+        let comboCount = 0;
+        let comboTimer = 0;
+        const keys = {};
+
+        // --- SOUNDS ---
+        let soundsReady = false;
+        const sounds = {
+            punch: new Tone.MembraneSynth().toDestination(),
+            kick: new Tone.MembraneSynth({ pitchDecay: 0.1, octaves: 2 }).toDestination(),
+            metalHit: new Tone.MetalSynth({ frequency: 150, envelope: { attack: 0.001, decay: 0.1, release: 0.01 }, harmonicity: 8.1, modulationIndex: 20, resonance: 2000, octaves: 1.5 }).toDestination(),
+            glassHit: new Tone.PluckSynth({ attackNoise: 1, dampening: 8000, resonance: 0.9 }).toDestination(),
+            explosion: new Tone.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.01, decay: 1.5, sustain: 0, release: 0.5 } }).toDestination(),
+            bonus: new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.3, release: 1 } }).toDestination(),
+        };
+
+        function playSound(sound, note = 'C2', time = '8n') {
+            if (!soundsReady) return;
+            if(sound === 'explosion') sounds.explosion.triggerAttackRelease("2n");
+            else if(sound === 'bonus') sounds.bonus.triggerAttackRelease("C5", "8n");
+            else if (sound.triggerAttackRelease) sound.triggerAttackRelease(note, time);
+        }
+
+        // --- PLAYER OBJECT ---
+        const player = {
+            x: 150, y: 0, width: 80, height: 140,
+            vx: 0, vy: 0, speed: 4, gravity: 0.8, jumpStrength: -18, isOnGround: false,
+            state: 'idle', attackTimer: 0, attackDuration: 15, walkFrame: 0,
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                const skin = '#f7d2a1', clothes = '#e53e3e', hair = '#f6e05e';
+                if (this.state === 'punch') this.drawPunch(skin, clothes);
+                else if (this.state === 'kick') this.drawKick(skin, clothes);
+                else if (this.state === 'walk') this.drawWalk(skin, clothes);
+                else this.drawIdle(skin, clothes);
+                ctx.fillStyle = skin; ctx.fillRect(25, 0, 30, 30);
+                ctx.fillStyle = hair; ctx.fillRect(20, -10, 40, 20);
+                ctx.fillStyle = '#000'; ctx.fillRect(45, 15, 5, 5);
+                ctx.restore();
+            },
+            drawIdle(skin, clothes) {
+                ctx.fillStyle = clothes; ctx.fillRect(10, 30, 60, 60); ctx.fillRect(10, 90, 25, 50); ctx.fillRect(45, 90, 25, 50);
+                ctx.fillStyle = skin; ctx.fillRect(0, 40, 20, 45); ctx.fillRect(60, 40, 20, 45);
+            },
+            drawWalk(skin, clothes) {
+                this.walkFrame = (this.walkFrame + 0.25) % 2;
+                const frame = Math.floor(this.walkFrame);
+                ctx.fillStyle = clothes; ctx.fillRect(10, 30, 60, 60);
+                if (frame === 0) { ctx.fillRect(10, 90, 25, 50); ctx.fillRect(45, 90, 25, 40); }
+                else { ctx.fillRect(10, 90, 25, 40); ctx.fillRect(45, 90, 25, 50); }
+                ctx.fillStyle = skin; ctx.fillRect(0, 40, 20, 45); ctx.fillRect(60, 40, 20, 45);
+            },
+            drawPunch(skin, clothes) { this.drawIdle(skin, clothes); ctx.fillStyle = skin; ctx.fillRect(70, 50, 40, 20); },
+            drawKick(skin, clothes) {
+                ctx.fillStyle = clothes; ctx.fillRect(10, 30, 60, 60); ctx.fillRect(10, 90, 25, 50);
+                ctx.fillStyle = skin; ctx.fillRect(45, 80, 60, 25);
+            },
+            jump() { if (this.isOnGround) { this.vy = this.jumpStrength; this.isOnGround = false; } },
+            attack(type) {
+                if (this.state !== 'punch' && this.state !== 'kick' && gameState === 'playing') {
+                    this.state = type; this.attackTimer = this.attackDuration;
+                    playSound(type === 'punch' ? sounds.punch : sounds.kick);
+                    checkCollision(type);
+                }
+            },
+            update() {
+                // Horizontal Movement
+                this.vx = 0;
+                if (keys['a']) this.vx = -this.speed;
+                if (keys['d']) this.vx = this.speed;
+                this.x += this.vx;
+
+                // Vertical Movement
+                this.vy += this.gravity;
+                this.y += this.vy;
+
+                const groundY = canvas.height - 100 - this.height;
+                if(this.y >= groundY) {
+                    this.y = groundY;
+                    this.vy = 0;
+                    this.isOnGround = true;
+                }
+
+                // Boundaries
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > truck.x - 20) this.x = truck.x - 20 - this.width;
+
+                // State Machine
+                if (this.attackTimer > 0) { if (--this.attackTimer === 0) this.state = 'idle'; }
+                else if (this.isOnGround && this.vx !== 0) { this.state = 'walk'; }
+                else if(this.isOnGround) { this.state = 'idle'; }
+            }
+        };
+
+        // --- TRUCK OBJECT with Components ---
+        const truck = {
+            x: 350, y: canvas.height - 220, width: 400, height: 160, state: 'idle', hitTimer: 0,
+            components: [
+                { name: 'frontWindow', health: 150, maxHealth: 150, hitbox: { x: 40, y: 10, w: 220, h: 60 }, cracks: [], type: 'glass', state: 'intact' },
+                { name: 'bodyPanel', health: 400, maxHealth: 400, hitbox: { x: 0, y: 70, w: 400, h: 90 }, cracks: [], type: 'metal', state: 'intact' },
+                { name: 'roof', health: 250, maxHealth: 250, hitbox: { x: 40, y: 0, w: 220, h: 10 }, cracks: [], type: 'metal', state: 'intact' },
+                { name: 'frontWheel', health: 120, maxHealth: 120, hitbox: { x: 35, y: 125, w: 70, h: 70 }, cracks: [], type: 'metal', state: 'intact' },
+                { name: 'rearWheel', health: 120, maxHealth: 120, hitbox: { x: 295, y: 125, w: 70, h: 70 }, cracks: [], type: 'metal', state: 'intact' },
+            ],
+            isDestroyed: false,
+            getTotalHealth() { return this.components.reduce((s, c) => s + c.health, 0); },
+            getMaxHealth() { return this.components.reduce((s, c) => s + c.maxHealth, 0); },
+            draw() {
+                 if(this.isDestroyed) return;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                const color = this.state === 'hit' ? '#e2e8f0' : '#b0b8c0';
+                ctx.strokeStyle = '#2d3748'; ctx.lineWidth = 4;
+                if(this.components.find(c => c.name === 'bodyPanel').state !== 'destroyed') {
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 70); ctx.lineTo(0, this.height); ctx.lineTo(this.width, this.height);
+                    ctx.lineTo(this.width, 70); ctx.lineTo(this.width * 0.7, 0); ctx.lineTo(this.width * 0.1, 0);
+                    ctx.closePath(); ctx.fill(); ctx.stroke();
+                }
+                if(this.components.find(c => c.name === 'frontWindow').state !== 'destroyed') {
+                    ctx.fillStyle = '#4a5568';
+                    ctx.beginPath();
+                    ctx.moveTo(this.width * 0.15, 10); ctx.lineTo(this.width * 0.65, 10);
+                    ctx.lineTo(this.width - 10, 70); ctx.lineTo(10, 70);
+                    ctx.closePath(); ctx.fill();
+                }
+                if(this.components.find(c => c.name === 'frontWheel').state !== 'destroyed') {
+                    ctx.fillStyle = '#2d3748'; ctx.beginPath(); ctx.arc(70, this.height, 35, 0, Math.PI * 2); ctx.fill();
+                }
+                if(this.components.find(c => c.name === 'rearWheel').state !== 'destroyed') {
+                    ctx.fillStyle = '#2d3748'; ctx.beginPath(); ctx.arc(this.width - 70, this.height, 35, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+                this.components.forEach(comp => {
+                    if (comp.state === 'destroyed' && comp.type === 'glass') {
+                        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                        ctx.fillRect(comp.hitbox.x, comp.hitbox.y, comp.hitbox.w, comp.hitbox.h);
+                    }
+                    comp.cracks.forEach(c => {
+                        ctx.lineWidth = c.w; ctx.beginPath(); ctx.moveTo(comp.hitbox.x + c.x1, comp.hitbox.y + c.y1); ctx.lineTo(comp.hitbox.x + c.x2, comp.hitbox.y + c.y2); ctx.stroke();
+                    });
+                });
+                ctx.restore();
+            },
+            takeDamage(component, amount, hitX, hitY) {
+                if (component.health <= 0) return;
+                component.health -= amount;
+                const totalHealth = this.getTotalHealth();
+                if(totalHealth < this.getMaxHealth() / 2) elon.tryActivate();
+                this.state = 'hit'; this.hitTimer = 5;
+                if (component.health > 0) {
+                    component.cracks.push({ x1: Math.random() * component.hitbox.w, y1: Math.random() * component.hitbox.h, x2: Math.random() * component.hitbox.w, y2: Math.random() * component.hitbox.h, w: Math.random() * 2 + 1 });
+                } else {
+                    component.health = 0;
+                    if(component.state !== 'destroyed') {
+                        component.state = 'destroyed';
+                        createFlyingPartsFor(component);
+                    }
+                }
+                truckHealthElement.style.width = `${(totalHealth / this.getMaxHealth()) * 100}%`;
+                damageNumbers.push({ x: hitX, y: hitY, value: amount, life: 60 });
+                if(totalHealth <= 0) endGame(true);
+            },
+            update() { if (this.hitTimer > 0) { if (--this.hitTimer === 0) this.state = 'idle'; } },
+            reset() {
+                this.components.forEach(c => { c.health = c.maxHealth; c.cracks = []; c.state = 'intact' });
+                this.isDestroyed = false;
+            }
+        };
+
+        // --- ELON OBJECT ---
+        const elon = {
+            x: canvas.width, y: 100, width: 60, height: 60,
+            vx: -5, active: false, hit: false,
+            tryActivate() { if(!this.active) { this.active = true; this.hit = false; this.x = canvas.width; this.y = Math.random() * 150 + 50;}},
+            draw() {
+                if(!this.active) return;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.fillStyle = '#f7d2a1'; ctx.fillRect(0,0, this.width, this.height);
+                ctx.fillStyle = '#6b4f3b'; ctx.fillRect(5, -5, 50, 15);
+                ctx.fillStyle = '#000'; ctx.fillRect(15, 20, 10, 10); ctx.fillRect(35, 20, 10, 10);
+                ctx.beginPath(); ctx.moveTo(20, 40); ctx.lineTo(40, 40); ctx.stroke();
+                ctx.restore();
+            },
+            update() {
+                if(!this.active) return;
+                this.x += this.vx;
+                if(this.x < -this.width) this.active = false;
+            },
+            takeHit() {
+                if(this.hit) return;
+                this.hit = true;
+                this.active = false;
+                timer += 5;
+                timerElement.textContent = timer;
+                playSound(sounds.bonus);
+                damageNumbers.push({ x: this.x + this.width/2, y: this.y, value: "+5 SEC", life: 120 });
+            }
+        };
+
+        function createFlyingPartsFor(component) {
+            const isWheel = component.name.includes('Wheel');
+            const count = isWheel ? 1 : 25; // Increased pieces
+            for (let i = 0; i < count; i++) {
+                flyingParts.push({
+                    x: truck.x + component.hitbox.x + component.hitbox.w / 2,
+                    y: truck.y + component.hitbox.y + component.hitbox.h / 2,
+                    vx: (Math.random() - 0.5) * 15, vy: -Math.random() * 20,
+                    rotation: 0, rotationSpeed: (Math.random() - 0.5) * 0.4,
+                    life: 240,
+                    isWheel: isWheel,
+                    size: isWheel ? 35 : (Math.random() * 15 + 5),
+                    color: isWheel ? '#2d3748' : `rgb(${100 + Math.random() * 50}, ${100 + Math.random() * 50}, ${100 + Math.random() * 50})`,
+                });
+            }
+        }
+        function updateAndDrawFlyingParts() {
+            for (let i = flyingParts.length - 1; i >= 0; i--) {
+                const p = flyingParts[i];
+                p.x += p.vx; p.y += p.vy; p.vy += 0.4;
+                p.rotation += p.rotationSpeed;
+                if (--p.life <= 0) { flyingParts.splice(i, 1); continue; }
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation);
+                ctx.fillStyle = p.color;
+                if(p.isWheel) ctx.beginPath(), ctx.arc(0, 0, p.size, 0, Math.PI * 2), ctx.fill();
+                else ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+                ctx.restore();
+            }
+        }
+        function createParticles(x, y, count) { for (let i = 0; i < count; i++) { particles.push({ x, y, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 2) * 3, life: Math.random() * 30 + 20, size: Math.random() * 4 + 2, color: ['#ffc107', '#ff9800', '#f57c00', '#ffffff'][Math.floor(Math.random() * 4)] }); } }
+        function createExplosion(x, y, count) { for (let i = 0; i < count; i++) { particles.push({ x, y, vx: (Math.random() - 0.5) * (Math.random() * 20), vy: (Math.random() - 0.5) * (Math.random() * 20), life: Math.random() * 60 + 30, size: Math.random() * 30 + 10, color: ['#ffc107', '#ff9800', '#f57c00', '#ffeb3b'][Math.floor(Math.random() * 4)] }); } }
+        function updateAndDrawParticles() { for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life--; p.size *= 0.97; if (p.life <= 0 || p.size < 0.5) { particles.splice(i, 1); continue; } ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); } }
+        function updateAndDrawDamageNumbers() { for (let i = damageNumbers.length - 1; i >= 0; i--) { const d = damageNumbers[i]; d.y -= 0.5; d.life--; if (d.life <= 0) { damageNumbers.splice(i, 1); continue; } const alpha = Math.max(0, d.life / 60); ctx.fillStyle = `rgba(255, 255, 0, ${alpha})`; ctx.font = '20px "Press Start 2P"'; ctx.fillText(d.value, d.x, d.y); } }
+        function screenShake(duration) { screenShakeTime = duration; }
+        function drawBackground() { ctx.fillStyle = '#87ceeb'; ctx.fillRect(0,0, canvas.width, canvas.height * 0.6); ctx.fillStyle = '#4682b4'; ctx.fillRect(0, canvas.height * 0.6, canvas.width, canvas.height * 0.2); ctx.fillStyle = '#a0aec0'; ctx.fillRect(200, canvas.height * 0.4, 80, canvas.height * 0.2); ctx.fillRect(300, canvas.height * 0.3, 100, canvas.height * 0.3); ctx.fillRect(420, canvas.height * 0.45, 60, canvas.height * 0.15); ctx.fillStyle = '#663300'; ctx.fillRect(0, canvas.height - 100, canvas.width, 100); ctx.fillStyle = '#4d2600'; ctx.fillRect(0, canvas.height - 100, canvas.width, 10); }
+
+        function checkCollision(type) {
+            const attackHitbox = type === 'punch'
+                ? { x: player.x + 70, y: player.y + 50, w: 40, h: 20 }
+                : { x: player.x + 45, y: player.y + 80, w: 60, h: 25 };
+
+            // Check collision with Elon
+            if(elon.active && !elon.hit) {
+                if (attackHitbox.x < elon.x + elon.width && attackHitbox.x + attackHitbox.w > elon.x &&
+                    attackHitbox.y < elon.y + elon.height && attackHitbox.y + attackHitbox.h > elon.y) {
+                    elon.takeHit();
+                }
+            }
+
+            for (const comp of truck.components) {
+                if(comp.health <= 0) continue;
+                const compHitbox = { x: truck.x + comp.hitbox.x, y: truck.y + comp.hitbox.y, w: comp.hitbox.w, h: comp.hitbox.h };
+                if (attackHitbox.x < compHitbox.x + compHitbox.w && attackHitbox.x + attackHitbox.w > compHitbox.x &&
+                    attackHitbox.y < compHitbox.y + compHitbox.h && attackHitbox.y + attackHitbox.h > compHitbox.y) {
+                    const damage = type === 'punch' ? 15 : 25;
+                    truck.takeDamage(comp, damage, attackHitbox.x, attackHitbox.y);
+                    createParticles(attackHitbox.x, attackHitbox.y, 15);
+                    screenShake(10);
+                    playSound(comp.type === 'glass' ? sounds.glassHit : sounds.metalHit, comp.type === 'glass' ? 'C5' : 'C3');
+                    comboCount++; comboTimer = 60; comboCounterElement.textContent = `${comboCount} HIT!`;
+                    return;
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (gameState !== 'playing') return;
+            let shakeX = 0, shakeY = 0;
+            if (screenShakeTime > 0) { shakeX = (Math.random() - 0.5) * 10; shakeY = (Math.random() - 0.5) * 10; screenShakeTime--; }
+            ctx.save(); ctx.translate(shakeX, shakeY);
+            ctx.clearRect(-canvas.width, -canvas.height, canvas.width*2, canvas.height*2);
+            drawBackground();
+            if (comboTimer > 0) { comboTimer--; comboCounterElement.classList.add('visible'); }
+            else { comboCount = 0; comboCounterElement.classList.remove('visible'); }
+            player.update(); truck.update(); elon.update();
+            truck.draw(); player.draw(); elon.draw();
+            updateAndDrawFlyingParts();
+            updateAndDrawParticles(); updateAndDrawDamageNumbers();
+            ctx.restore();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            if (!soundsReady) { Tone.start(); soundsReady = true; }
+            gameState = 'playing'; timer = 35;
+            truck.reset();
+            elon.active = false; elon.hit = false;
+            flyingParts = [];
+            truckHealthElement.style.width = '100%';
+            player.x = 150; player.y = 0; player.vy = 0;
+            particles = []; damageNumbers = []; comboCount = 0; comboTimer = 0;
+            comboCounterElement.classList.remove('visible');
+            startScreen.classList.add('hidden');
+            timerElement.textContent = timer;
+            timerInterval = setInterval(() => { if (--timer <= 0) endGame(false); timerElement.textContent = timer; }, 1000);
+            gameLoop();
+        }
+
+        function endGame(playerWon) {
+            clearInterval(timerInterval);
+            gameState = 'gameOver';
+            if (playerWon) {
+                truck.isDestroyed = true;
+                overlayTitle.textContent = "DESTRUCTION TOTALE !";
+                overlayMessageContainer.innerHTML = `<p class="mb-4">Proposé par Alexandre MODESTO.</p><p class="text-sm">Abonnez-vous à sa lettre d'info : <a href="https://alpes.substack.com/" target="_blank">Alpes sur Substack</a> !</p>`;
+                playSound(sounds.explosion);
+                createExplosion(truck.x + truck.width/2, truck.y + truck.height/2, 300);
+                let frames = 120;
+                function anim() {
+                    drawBackground(); player.draw(); updateAndDrawFlyingParts(); updateAndDrawParticles();
+                    if(--frames > 0) requestAnimationFrame(anim);
+                }
+                anim();
+            } else {
+                overlayTitle.textContent = "TEMPS ÉCOULÉ !";
+                overlayMessageContainer.innerHTML = `<p class="mb-6">Le Cybertruck a survécu...</p>`;
+            }
+            startButton.textContent = 'REJOUER';
+            startScreen.classList.remove('hidden');
+        }
+
+        window.addEventListener('keydown', e => {
+            const key = e.key.toLowerCase();
+            keys[key] = true;
+            if(gameState !== 'playing') return;
+            if (key === 'j') player.attack('punch');
+            if (key === 'k') player.attack('kick');
+            if (key === 'w') player.jump();
+        });
+        window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+        const handleTouch = (key, isDown) => (e) => { e.preventDefault(); keys[key] = isDown; };
+        leftButton.addEventListener('touchstart', handleTouch('a', true));
+        leftButton.addEventListener('touchend', handleTouch('a', false));
+        rightButton.addEventListener('touchstart', handleTouch('d', true));
+        rightButton.addEventListener('touchend', handleTouch('d', false));
+        punchButton.addEventListener('touchstart', () => player.attack('punch'));
+        kickButton.addEventListener('touchstart', () => player.attack('kick'));
+        jumpButton.addEventListener('touchstart', () => player.jump());
+
+        startButton.addEventListener('click', startGame);
+
+        window.onload = () => {
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+            drawBackground(); truck.draw(); player.draw();
+        };
+
+    </script>
+</body>
+</html>
+
